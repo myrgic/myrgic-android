@@ -60,3 +60,7 @@ Needs JDK 17 or later and the Android SDK.
     ./gradlew :core:test :app:testGithubDebugUnitTest :app:testStoreDebugUnitTest
 
 The screen tests leave a picture of each screen in `app/build/screens`. `:core:test -PstageLink=<link>` also runs a live test. It posts to the first room it finds, so give it a throwaway kernel. `-PstageAddress=<http address>` does the same through a sign-in, which someone has to approve on that kernel's paired screen.
+
+## Spike: Tasker (this branch only)
+
+Tasker, and apps that speak its plugin protocol, get two actions: post a line to a room, and check a room for new lines. The person picks the room on a screen of this app, which mints a grant; the automation app holds only a random token for it. Signing out ends every grant. Not tried with Tasker itself yet.

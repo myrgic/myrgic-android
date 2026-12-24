@@ -16,7 +16,6 @@ import com.myrgic.stage.core.StageApi
 import com.myrgic.stage.core.StageException
 import com.myrgic.stage.core.StageLink
 import com.myrgic.stage.core.StageSignIn
-import com.myrgic.stage.core.StageTokens
 import com.myrgic.stage.ui.StageActions
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,8 +56,9 @@ data class UiState(
 )
 
 class StageViewModel(app: Application) : AndroidViewModel(app) {
-    private val vault = (app as StageApp).vault
-    private val updates = getApplication<StageApp>().updates
+    private val stage = app as StageApp
+    private val vault = stage.vault
+    private val updates = stage.updates
 
     /** Null where a store updates the app. */
     val update: StateFlow<UpdateState>? = updates?.state
@@ -75,18 +75,17 @@ class StageViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
-        vault.load()?.let { stored ->
-            StageTokens.parse(stored)?.let(::account) ?: (StageLink.parse(stored) as? StageLink.Parsed.Ok)?.link
-        }?.let {
-            use(it)
+        stage.connection()?.let {
+            show(it)
             refreshRooms()
         }
     }
 
-    private fun account(tokens: StageTokens) = StageAccount(tokens) { vault.save(it.reveal()) }
+    private fun use(access: StageAccess) = show(stage.connect(access)!!)
 
-    private fun use(access: StageAccess) {
-        api = StageApi(McpClient(access, version = BuildConfig.VERSION_NAME))
+    private fun show(connection: Connection) {
+        api = connection.api
+        val access = connection.access
         _state.value = UiState(host = access.host, signedIn = access is StageAccount, approvalsUrl = access.approvalsUrl)
     }
 
@@ -128,7 +127,7 @@ class StageViewModel(app: Application) : AndroidViewModel(app) {
                 signIns.finish(p) { tokens ->
                     pending = null
                     vault.start(tokens.reveal())
-                    use(account(tokens))
+                    use(stage.account(tokens))
                     refreshRooms()
                 }
             } catch (e: StageException) {
@@ -170,6 +169,7 @@ class StageViewModel(app: Application) : AndroidViewModel(app) {
         closeRoom()
         val old = api
         api = null
+        stage.connect(null)
         vault.clear()
         _state.value = UiState()
         viewModelScope.launch { old?.close() }
