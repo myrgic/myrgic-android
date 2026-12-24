@@ -60,6 +60,8 @@ jobs:
           [ -n "$version" ]
           tags="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$version" --jq '.[].ref')"
           if grep -qxF "refs/tags/v$version" <<<"$tags"; then new=false; else new=true; fi
+          # Before the release key exists there is nothing to sign with.
+          if [ ! -f release-cert.sha256 ]; then new=false; echo "::notice::No release-cert.sha256 yet, so nothing is released."; fi
           echo "version=$version" >>"$GITHUB_OUTPUT"
           echo "new=$new" >>"$GITHUB_OUTPUT"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
