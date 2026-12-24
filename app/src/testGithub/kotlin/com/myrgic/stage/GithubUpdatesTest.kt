@@ -2,8 +2,16 @@ package com.myrgic.stage
 
 import android.content.pm.PackageInfo
 import android.content.pm.Signature
+import com.myrgic.stage.core.Releases
 import com.myrgic.stage.core.UpdateException
 import java.io.File
+import java.net.ServerSocket
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -44,6 +52,20 @@ class GithubUpdatesTest {
     @Test fun refusesAVersionThatIsNotWhatTheReleaseSays() {
         assertTrue(refusal(app(3, "0.4.0", key)).contains("not the version"))
         assertTrue(refusal(app(4, "0.3.9", key)).contains("not the version"))
+    }
+
+    @Test fun aCancelledCheckCanBeAskedForAgain() = runBlocking {
+        ServerSocket(0).use { silent ->
+            val updates = GithubUpdates(
+                RuntimeEnvironment.getApplication(),
+                Releases("a/b", api = "http://127.0.0.1:${silent.localPort}/".toHttpUrl()), "0.3.0",
+            )
+            val check = launch(Dispatchers.IO) { updates.check() }
+            withTimeout(10_000) { updates.state.first { it.step == UpdateState.Step.Checking } }
+            check.cancel()
+            withTimeout(20_000) { check.join() }
+            assertEquals(UpdateState("0.3.0"), updates.state.value)
+        }
     }
 
     @Test fun refusesAFileThatIsNotAnApp() {
