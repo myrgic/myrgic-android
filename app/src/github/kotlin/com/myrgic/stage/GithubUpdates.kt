@@ -25,17 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
-/** Where an update stands. [found] is a newer version, once one is known. */
-data class UpdateState(val installed: String, val found: Release? = null, val step: Step = Step.Rest, val note: String? = null) {
-    sealed interface Step {
-        data object Rest : Step
-        data object Checking : Step
-        data class Downloading(val part: Float) : Step
-
-        /** Handed to Android, which asks the person and then replaces the app. */
-        data object Installing : Step
-    }
-}
+fun updates(context: Context): Updates? = GithubUpdates(context, Releases(BuildConfig.UPDATE_REPO))
 
 /**
  * Replaces the app with a newer release from GitHub, when the person asks.
@@ -45,20 +35,22 @@ data class UpdateState(val installed: String, val found: Release? = null, val st
  * signed this app. Android then checks the signature again by itself and
  * refuses a package signed with another key.
  */
-class Updater(private val context: Context, private val releases: Releases, installed: String = BuildConfig.VERSION_NAME) {
+class GithubUpdates(private val context: Context, private val releases: Releases, installed: String = BuildConfig.VERSION_NAME) : Updates {
     private val _state = MutableStateFlow(UpdateState(installed))
-    val state: StateFlow<UpdateState> = _state.asStateFlow()
+    override val state: StateFlow<UpdateState> = _state.asStateFlow()
+    private var release: Release? = null
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
 
-    /** Looks once a day. A failure stays quiet and is tried again next time. */
-    suspend fun checkDaily(now: Long = System.currentTimeMillis()) {
+    /** A failure is tried again next time. */
+    override suspend fun checkDaily() {
+        val now = System.currentTimeMillis()
         if (busy() || now - prefs.getLong(CHECKED, 0) in 0 until TimeUnit.DAYS.toMillis(1)) return
         look(quiet = true)
         if (_state.value.note == null) prefs.edit().putLong(CHECKED, now).apply()
         else _state.value = _state.value.copy(note = null)
     }
 
-    suspend fun check() {
+    override suspend fun check() {
         if (!busy()) look(quiet = false)
     }
 
@@ -67,14 +59,15 @@ class Updater(private val context: Context, private val releases: Releases, inst
         if (!quiet) _state.value = before.copy(step = UpdateState.Step.Checking, note = null)
         _state.value = try {
             val found = releases.latest()?.takeIf { it.newerThan(before.installed) }
-            before.copy(found = found, step = UpdateState.Step.Rest, note = if (found == null && !quiet) "This is the newest version." else null)
+            release = found
+            before.copy(found = found?.version, step = UpdateState.Step.Rest, note = if (found == null && !quiet) "This is the newest version." else null)
         } catch (e: UpdateException) {
             before.copy(step = UpdateState.Step.Rest, note = e.message)
         }
     }
 
-    suspend fun install() {
-        val release = _state.value.found ?: return
+    override suspend fun install() {
+        val release = release ?: return
         if (busy()) return
         val file = File(context.cacheDir, "update.apk")
         try {
@@ -104,12 +97,14 @@ class Updater(private val context: Context, private val releases: Releases, inst
     private fun at(step: UpdateState.Step) { _state.value = _state.value.copy(step = step, note = null) }
     private fun stop(note: String?) { _state.value = _state.value.copy(step = UpdateState.Step.Rest, note = note) }
 
-    /** Gives the verified file to Android's installer, which asks the person before it replaces the app. */
+    /** Gives the verified file to Android's installer, which replaces the app and so ends it. */
     private fun hand(file: File) {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(file.length())
+            // The person already asked for this update. Android decides, and still asks where it has to.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val id = installer.createSession(params)
         try {

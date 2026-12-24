@@ -22,13 +22,20 @@ The tokens or the key are stored encrypted with a key from the Android Keystore,
 
 ## Updates
 
-The app looks once a day, or when asked, at the latest release of the GitHub repository it was built for (`updateRepo`). The repository has to be public, because the app holds no GitHub credential. When the person asks for an update, the app downloads it and refuses it unless
+Updating sits behind one interface, `Updates`, and the product flavor picks what is behind it:
+
+- `github` updates itself from this repository's releases, as described here.
+- `store` leaves it to the store that installed the app, for F-Droid and Google Play. It has no updater and no permission to install apps.
+
+Both have the same id. A phone can move from one to the other without a reinstall only if both are signed with the same key.
+
+The `github` app looks once a day, or when asked, at the latest release of the GitHub repository it was built for (`updateRepo`). The repository has to be public, because the app holds no GitHub credential. When the person asks for an update, the app downloads it and refuses it unless
 
 - its size and SHA-256 match what GitHub gives for the file,
 - it is this app, in the version the release names, and newer than the installed one,
 - it is signed with the key that signed the installed app.
 
-Then Android shows its own confirmation and checks the signature again.
+Then Android checks the signature again and replaces the app. Android 12 and later can do that without a second question; otherwise Android asks first.
 
 To release, raise `versionCode` and `versionName` in `app/build.gradle.kts` and merge to `main`. The workflow tests, builds, signs, compares the signer with `release-cert.sha256`, and publishes the APK with its SHA-256 (`myrgic-<version>.apk.sha256`). The release goes public only if GitHub reports that same hash for the file it holds, which is the one the app checks.
 
@@ -49,7 +56,7 @@ The key is made once on the node with `tools/release-key.sh mint`, which keeps i
 
 Needs JDK 17 or later and the Android SDK.
 
-    ./gradlew :app:assembleDebug
-    ./gradlew :core:test :app:testDebugUnitTest
+    ./gradlew :app:assembleGithubDebug
+    ./gradlew :core:test :app:testGithubDebugUnitTest :app:testStoreDebugUnitTest
 
 The screen tests leave a picture of each screen in `app/build/screens`. `:core:test -PstageLink=<link>` also runs a live test. It posts to the first room it finds, so give it a throwaway kernel. `-PstageAddress=<http address>` does the same through a sign-in, which someone has to approve on that kernel's paired screen.

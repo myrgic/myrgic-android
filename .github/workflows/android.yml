@@ -31,7 +31,7 @@ jobs:
         with:
           cache-provider: basic
       # The release build stays unsigned here. It is built so that what only a release checks fails before the merge.
-      - run: ./gradlew :core:test :app:testDebugUnitTest :app:assembleRelease
+      - run: ./gradlew :core:test :app:testGithubDebugUnitTest :app:testStoreDebugUnitTest :app:assembleRelease
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -81,12 +81,12 @@ jobs:
           trap 'rm -f "$STAGE_KEYSTORE"' EXIT
           (umask 077 && base64 -d <<<"$STAGE_KEYSTORE_B64" >"$STAGE_KEYSTORE")
           unset STAGE_KEYSTORE_B64
-          ./gradlew --no-daemon :app:assembleRelease "-PupdateRepo=$GITHUB_REPOSITORY"
+          ./gradlew --no-daemon :app:assembleGithubRelease "-PupdateRepo=$GITHUB_REPOSITORY"
       - name: Check who signed it
         if: steps.version.outputs.new == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: tools/check-release.sh app/build/outputs/apk/release/app-release.apk "$VERSION"
+        run: tools/check-release.sh app/build/outputs/apk/github/release/app-github-release.apk "$VERSION"
       # The hash is taken here, before the upload. The release only goes public when GitHub,
       # whose hash the app checks its download against, holds that same file.
       - name: Publish
@@ -96,7 +96,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           apk="myrgic-$VERSION.apk"
-          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          cp app/build/outputs/apk/github/release/app-github-release.apk "$apk"
           sha256sum "$apk" | tee "$apk.sha256" >>"$GITHUB_STEP_SUMMARY"
           gh release create "v$VERSION" "$apk" "$apk.sha256" --draft \
             --target "$GITHUB_SHA" --title "$VERSION" --generate-notes

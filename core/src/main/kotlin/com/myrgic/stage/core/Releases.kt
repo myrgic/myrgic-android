@@ -37,11 +37,8 @@ class Release internal constructor(
         return false
     }
 
-    companion object {
-        /** A release with nothing to download, for previews and tests of the screens. */
-        operator fun invoke(version: String, page: String) = Release(version, page, "https://github.com/".toHttpUrl(), 0, "")
-
-        internal fun numbers(version: String): List<Int> = version.split('.').map { it.toIntOrNull() ?: 0 }
+    internal companion object {
+        fun numbers(version: String): List<Int> = version.split('.').map { it.toIntOrNull() ?: 0 }
     }
 }
 

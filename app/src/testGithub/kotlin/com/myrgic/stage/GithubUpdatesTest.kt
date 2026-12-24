@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 /** What may replace the app, and what may not. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
-class UpdaterTest {
+class GithubUpdatesTest {
     private val key = Signature("aa01")
     private val other = Signature("bb02")
 
@@ -29,7 +29,7 @@ class UpdaterTest {
     }
 
     private val mine = app(3, "0.3.0", key)
-    private fun refusal(next: PackageInfo) = Updater.refusal(mine, next, "0.4.0").orEmpty()
+    private fun refusal(next: PackageInfo) = GithubUpdates.refusal(mine, next, "0.4.0").orEmpty()
 
     @Test fun takesTheNextVersionWithTheSameKey() = assertEquals("", refusal(app(4, "0.4.0", key)))
 
@@ -49,7 +49,7 @@ class UpdaterTest {
     @Test fun refusesAFileThatIsNotAnApp() {
         val file = File.createTempFile("update", ".apk").apply { writeText("not an app") }
         try {
-            assertThrows(UpdateException::class.java) { Updater.verify(RuntimeEnvironment.getApplication(), file, "0.4.0") }
+            assertThrows(UpdateException::class.java) { GithubUpdates.verify(RuntimeEnvironment.getApplication(), file, "0.4.0") }
         } finally {
             file.delete()
         }
