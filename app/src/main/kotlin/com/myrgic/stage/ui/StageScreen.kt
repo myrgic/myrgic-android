@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -52,11 +53,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.myrgic.stage.Approval
 import com.myrgic.stage.UiState
+import com.myrgic.stage.UpdateState
 import com.myrgic.stage.core.Room
 import com.myrgic.stage.core.Run
 
 /** Everything a screen can ask for. */
 class StageActions(
+    val checkForUpdate: () -> Unit = {},
+    val installUpdate: () -> Unit = {},
     val signIn: () -> Unit = {},
     val cancelSignIn: () -> Unit = {},
     val connect: (String) -> Unit = {},
@@ -76,7 +80,7 @@ class StageActions(
 )
 
 @Composable
-fun StageScreen(state: UiState, on: StageActions) {
+fun StageScreen(state: UiState, on: StageActions, update: UpdateState? = null) {
     Box(Modifier.fillMaxSize().background(Tokens.bg).windowInsetsPadding(WindowInsets.safeDrawing), Alignment.TopCenter) {
         // One column on every width: a tablet gets margins, not longer lines.
         Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
@@ -86,8 +90,8 @@ fun StageScreen(state: UiState, on: StageActions) {
                     BackHandler(onBack = on.cancelSignIn)
                     ApprovalScreen(state.approval, on.cancelSignIn)
                 }
-                state.host == null -> ConnectScreen(state.connecting, state.connectProblem, on)
-                open == null -> RoomsScreen(state.host, state, on)
+                state.host == null -> ConnectScreen(state.connecting, state.connectProblem, on, update)
+                open == null -> RoomsScreen(state.host, state, on, update)
                 open.run != null -> {
                     BackHandler(onBack = on.closeRun)
                     RunScreen(open.run, on)
@@ -102,7 +106,7 @@ fun StageScreen(state: UiState, on: StageActions) {
 }
 
 @Composable
-private fun ConnectScreen(connecting: Boolean, problem: String?, on: StageActions) {
+private fun ConnectScreen(connecting: Boolean, problem: String?, on: StageActions, update: UpdateState?) {
     var byLink by rememberSaveable { mutableStateOf(false) }
     // Not saveable: a key does not belong in the saved instance state.
     var link by remember { mutableStateOf("") }
@@ -121,6 +125,7 @@ private fun ConnectScreen(connecting: Boolean, problem: String?, on: StageAction
                 Modifier.padding(top = 24.dp), style = Type.small,
             )
             Link("Use a connector link instead", { byLink = true }, Modifier.padding(top = 8.dp).offset(x = (-12).dp), color = Tokens.fg3)
+            if (update != null) UpdateLine(update, on, Modifier.padding(top = 24.dp))
             return@Column
         }
         Text("Connector link", Modifier.padding(bottom = 8.dp), style = Type.small)
@@ -167,9 +172,28 @@ private fun ApprovalScreen(approval: Approval, cancel: () -> Unit) {
     }
 }
 
+/** The version in use, and what can be done about a newer one. */
+@Composable
+private fun UpdateLine(state: UpdateState, on: StageActions, modifier: Modifier = Modifier) {
+    val found = state.found
+    val words = when (val step = state.step) {
+        UpdateState.Step.Checking -> "Looking for a newer version…"
+        is UpdateState.Step.Downloading -> "Downloading ${found?.version}, ${(step.part * 100).toInt()} %"
+        UpdateState.Step.Installing -> "Checked ${found?.version}. Android asks before it installs."
+        UpdateState.Step.Rest -> state.note ?: if (found != null) "Version ${found.version} is out. This is ${state.installed}." else "Version ${state.installed}"
+    }
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(words, Modifier.weight(1f).padding(vertical = 8.dp), style = Type.small, color = if (found != null) Tokens.fg2 else Tokens.fg3)
+        if (state.step == UpdateState.Step.Rest) {
+            if (found != null) Link(if (state.note == null) "Update" else "Try again", on.installUpdate)
+            else Link("Check for updates", on.checkForUpdate, color = Tokens.fg3)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RoomsScreen(host: String, ui: UiState, on: StageActions) {
+private fun RoomsScreen(host: String, ui: UiState, on: StageActions, update: UpdateState?) {
     val state = ui.rooms
     val approvalsUrl = ui.approvalsUrl
     var query by rememberSaveable { mutableStateOf("") }
@@ -188,7 +212,7 @@ private fun RoomsScreen(host: String, ui: UiState, on: StageActions) {
         }
         Field(query, { query = it }, "Find a room", Modifier.padding(horizontal = 24.dp, vertical = 16.dp), singleLine = true)
         state.problem?.let { Notice(it, action = "Try again", onAction = on.refreshRooms) }
-        PullToRefreshBox(state.loading, on.refreshRooms, Modifier.fillMaxSize()) {
+        PullToRefreshBox(state.loading, on.refreshRooms, Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(found, key = { it.id }) { room ->
                     Row(
@@ -205,6 +229,10 @@ private fun RoomsScreen(host: String, ui: UiState, on: StageActions) {
                     else Empty("No room by that name", "The search looks at room titles only.")
                 }
             }
+        }
+        if (update != null) {
+            HorizontalDivider(color = Tokens.border)
+            UpdateLine(update, on, Modifier.padding(start = 24.dp, end = 12.dp))
         }
     }
 

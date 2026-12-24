@@ -58,6 +58,10 @@ data class UiState(
 
 class StageViewModel(app: Application) : AndroidViewModel(app) {
     private val vault = (app as StageApp).vault
+    private val updater = getApplication<StageApp>().updater
+
+    /** Null when this build does not update itself. */
+    val update: StateFlow<UpdateState>? = updater?.state
     private var api: StageApi? = null
     private var follower: RoomFollower? = null
     private var mirror: Job? = null
@@ -82,7 +86,7 @@ class StageViewModel(app: Application) : AndroidViewModel(app) {
     private fun account(tokens: StageTokens) = StageAccount(tokens) { vault.save(it.reveal()) }
 
     private fun use(access: StageAccess) {
-        api = StageApi(McpClient(access))
+        api = StageApi(McpClient(access, version = BuildConfig.VERSION_NAME))
         _state.value = UiState(host = access.host, signedIn = access is StageAccount, approvalsUrl = access.approvalsUrl)
     }
 
@@ -148,7 +152,7 @@ class StageViewModel(app: Application) : AndroidViewModel(app) {
         }
         _state.update { it.copy(connecting = true, connectProblem = null) }
         viewModelScope.launch {
-            val trial = StageApi(McpClient(link))
+            val trial = StageApi(McpClient(link, version = BuildConfig.VERSION_NAME))
             try {
                 trial.listRooms()
                 vault.start(link.reveal())
@@ -194,7 +198,16 @@ class StageViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun checkForUpdate() {
+        viewModelScope.launch { updater?.check() }
+    }
+
+    fun installUpdate() {
+        viewModelScope.launch { updater?.install() }
+    }
+
     fun actions() = StageActions(
+        checkForUpdate = ::checkForUpdate, installUpdate = ::installUpdate,
         signIn = ::signIn, cancelSignIn = ::cancelSignIn, connect = ::connect, disconnect = ::disconnect, refreshRooms = ::refreshRooms,
         openRoom = ::openRoom, closeRoom = ::closeRoom,
         setDraft = ::setDraft, setWakeAgent = ::setWakeAgent, send = ::send, dismissNotice = ::dismissNotice,
@@ -232,6 +245,7 @@ class StageViewModel(app: Application) : AndroidViewModel(app) {
             if (_state.value.open == null) refreshRooms()
             followWhileVisible()
             awaitApproval()
+            viewModelScope.launch { updater?.checkDaily() }
         } else {
             // A request that is still being made may finish; only the wait stops.
             if (pending != null) {

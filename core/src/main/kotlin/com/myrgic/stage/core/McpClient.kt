@@ -47,7 +47,7 @@ sealed class StageException(message: String, cause: Throwable? = null) : IOExcep
  * initialize once, call tools, and initialize again when the kernel has
  * forgotten the session (404).
  */
-class McpClient(private val access: StageAccess, http: OkHttpClient = OkHttpClient()) {
+class McpClient(private val access: StageAccess, http: OkHttpClient = OkHttpClient(), private val version: String = "dev") {
     // A held room_events read lasts 25 s and stop_work can take 20 s.
     // No silent retries: post_message has no idempotency key.
     private val http = http.newBuilder()
@@ -105,7 +105,7 @@ class McpClient(private val access: StageAccess, http: OkHttpClient = OkHttpClie
             putJsonObject("capabilities") {}
             putJsonObject("clientInfo") {
                 put("name", "myrgic-android")
-                put("version", "0.2.0")
+                put("version", version)
             }
         }
         val id = ids.incrementAndGet()
@@ -203,7 +203,7 @@ internal suspend fun OkHttpClient.exchange(request: Request): Pair<Response, Str
     }
 }
 
-private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+internal suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
     cont.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) = cont.resumeWithException(e)

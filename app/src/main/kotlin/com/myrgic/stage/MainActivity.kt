@@ -21,11 +21,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         setContent {
             val state by model.state.collectAsStateWithLifecycle()
+            val update = model.update?.collectAsStateWithLifecycle()?.value
             LifecycleStartEffect(Unit) {
                 model.setVisible(true)
                 onStopOrDispose { model.setVisible(false) }
             }
-            StageTheme { StageScreen(state, model.actions()) }
+            StageTheme { StageScreen(state, model.actions(), update) }
         }
     }
 }

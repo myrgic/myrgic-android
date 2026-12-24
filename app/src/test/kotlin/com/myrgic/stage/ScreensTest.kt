@@ -12,6 +12,7 @@ import com.myrgic.stage.core.Activity
 import com.myrgic.stage.core.Attachment
 import com.myrgic.stage.core.Card
 import com.myrgic.stage.core.Line
+import com.myrgic.stage.core.Release
 import com.myrgic.stage.core.Room
 import com.myrgic.stage.core.RoomState
 import com.myrgic.stage.core.Run
@@ -71,7 +72,8 @@ class ScreensTest {
         android.provider.Settings.Global.putFloat(RuntimeEnvironment.getApplication().contentResolver, "animator_duration_scale", 0f)
     }
 
-    private fun show(state: UiState, on: StageActions = StageActions()) = compose.setContent { StageTheme { StageScreen(state, on) } }
+    private fun show(state: UiState, on: StageActions = StageActions(), update: UpdateState? = null) =
+        compose.setContent { StageTheme { StageScreen(state, on, update) } }
     private fun picture(name: String) = compose.onRoot().captureRoboImage("build/screens/$name.png")
 
     @Test fun connect() {
@@ -127,6 +129,26 @@ class ScreensTest {
         assertEquals(false, gone)
         compose.onNodeWithText("Remove link").performClick()
         assertEquals(true, gone)
+    }
+
+    @Test fun update() {
+        var asked = false
+        show(home, StageActions(installUpdate = { asked = true }), UpdateState("0.3.0", Release("0.4.0", "https://github.com/")))
+        picture("update")
+        compose.onNodeWithText("Update").performClick()
+        assertEquals(true, asked)
+    }
+
+    @Test fun updateOnItsWay() {
+        show(home, update = UpdateState("0.3.0", Release("0.4.0", "https://github.com/"), UpdateState.Step.Downloading(0.42f)))
+        compose.onNodeWithText("Downloading 0.4.0, 42 %").assertExists()
+        compose.onNodeWithText("Update").assertDoesNotExist()
+    }
+
+    @Test fun refusedUpdateSaysWhy() {
+        show(UiState(), update = UpdateState("0.3.0", Release("0.4.0", "https://github.com/"), note = "The download is not signed with this app's key, so it was thrown away."))
+        picture("update-refused")
+        compose.onNodeWithText("Try again").assertExists()
     }
 
     @Test fun talk() {

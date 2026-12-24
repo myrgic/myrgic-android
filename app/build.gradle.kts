@@ -11,11 +11,30 @@ android {
         applicationId = "com.myrgic.stage"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
+        // The public GitHub repository, owner/name, whose releases update the app. Empty: it does not update itself.
+        buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("")}\"")
     }
 
-    buildFeatures { compose = true }
+    // The release key comes from the environment, so it is never in the repository. Without it a release build stays unsigned.
+    val keystore = providers.environmentVariable("STAGE_KEYSTORE").orNull
+    signingConfigs {
+        if (keystore != null) create("release") {
+            storeFile = file(keystore)
+            storePassword = providers.environmentVariable("STAGE_KEYSTORE_PASSWORD").get()
+            keyAlias = providers.environmentVariable("STAGE_KEY_ALIAS").get()
+            keyPassword = storePassword
+        }
+    }
+    buildTypes {
+        release { signingConfig = signingConfigs.findByName("release") }
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

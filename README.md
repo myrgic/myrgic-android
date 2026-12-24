@@ -20,6 +20,20 @@ The tokens or the key are stored encrypted with a key from the Android Keystore,
 - Shows the board, and the room's runs with their task and report. A run this seat started can be stopped.
 - Opens the Stage's approvals page in the browser. Approvals are answered only there, by design of the connector.
 
+## Updates
+
+The app looks once a day, or when asked, at the latest release of the GitHub repository it was built for (`updateRepo`). The repository has to be public, because the app holds no GitHub credential. When the person asks for an update, the app downloads it and refuses it unless
+
+- its size and SHA-256 match what GitHub gives for the file,
+- it is this app, in the version the release names, and newer than the installed one,
+- it is signed with the key that signed the installed app.
+
+Then Android shows its own confirmation and checks the signature again.
+
+To release, raise `versionCode` and `versionName` in `app/build.gradle.kts` and merge to `main`. The workflow tests, builds, signs, compares the signer with `release-cert.sha256`, and publishes.
+
+The key is made once on the node with `tools/release-key.sh mint`, which keeps it in Cog's vault and prints only the certificate's fingerprint for `release-cert.sha256`. `tools/release-key.sh project OWNER/REPO` copies it into the secrets of the repository's `release` environment, which should allow only `main`. If the key is lost, every phone has to uninstall and reinstall.
+
 ## What it does not do
 
 - Notify. The installed Stage web app already receives push; the key door offers none.
