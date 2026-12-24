@@ -11,10 +11,20 @@ android {
         applicationId = "com.myrgic.stage"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0"
-        // The public GitHub repository, owner/name, whose releases update the app. Empty: it does not update itself.
-        buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("")}\"")
+        versionCode = 4
+        versionName = "0.4.0"
+    }
+
+    // Who updates the app. Each flavor has its own `updates(context)`.
+    flavorDimensions += "updates"
+    productFlavors {
+        create("github") {
+            dimension = "updates"
+            isDefault = true
+            // The public GitHub repository, owner/name, whose releases update the app.
+            buildConfigField("String", "UPDATE_REPO", "\"${providers.gradleProperty("updateRepo").getOrElse("myrgic/myrgic-android")}\"")
+        }
+        create("store") { dimension = "updates" }
     }
 
     // The release key comes from the environment, so it is never in the repository. Without it a release build stays unsigned.
@@ -55,6 +65,7 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
 
+    testImplementation(libs.okhttp)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(platform(libs.compose.bom))

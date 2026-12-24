@@ -17,25 +17,15 @@ import com.myrgic.stage.core.Release
 import com.myrgic.stage.core.Releases
 import com.myrgic.stage.core.UpdateException
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
-/** Where an update stands. [found] is a newer version, once one is known. */
-data class UpdateState(val installed: String, val found: Release? = null, val step: Step = Step.Rest, val note: String? = null) {
-    sealed interface Step {
-        data object Rest : Step
-        data object Checking : Step
-        data class Downloading(val part: Float) : Step
-
-        /** Handed to Android, which asks the person and then replaces the app. */
-        data object Installing : Step
-    }
-}
+fun updates(context: Context): Updates? = GithubUpdates(context, Releases(BuildConfig.UPDATE_REPO))
 
 /**
  * Replaces the app with a newer release from GitHub, when the person asks.
@@ -45,37 +35,48 @@ data class UpdateState(val installed: String, val found: Release? = null, val st
  * signed this app. Android then checks the signature again by itself and
  * refuses a package signed with another key.
  */
-class Updater(private val context: Context, private val releases: Releases, installed: String = BuildConfig.VERSION_NAME) {
+class GithubUpdates(private val context: Context, private val releases: Releases, installed: String = BuildConfig.VERSION_NAME) : Updates {
     private val _state = MutableStateFlow(UpdateState(installed))
-    val state: StateFlow<UpdateState> = _state.asStateFlow()
+    override val state: StateFlow<UpdateState> = _state.asStateFlow()
+    private var release: Release? = null
+    private var listener: BroadcastReceiver? = null
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
 
-    /** Looks once a day. A failure stays quiet and is tried again next time. */
-    suspend fun checkDaily(now: Long = System.currentTimeMillis()) {
+    /** A failure is tried again next time. */
+    override suspend fun checkDaily() {
+        val now = System.currentTimeMillis()
         if (busy() || now - prefs.getLong(CHECKED, 0) in 0 until TimeUnit.DAYS.toMillis(1)) return
-        look(quiet = true)
-        if (_state.value.note == null) prefs.edit().putLong(CHECKED, now).apply()
-        else _state.value = _state.value.copy(note = null)
+        if (look(quiet = true)) prefs.edit().putLong(CHECKED, now).apply()
     }
 
-    suspend fun check() {
+    override suspend fun check() {
         if (!busy()) look(quiet = false)
     }
 
-    private suspend fun look(quiet: Boolean) {
-        val before = _state.value
-        if (!quiet) _state.value = before.copy(step = UpdateState.Step.Checking, note = null)
-        _state.value = try {
-            val found = releases.latest()?.takeIf { it.newerThan(before.installed) }
-            before.copy(found = found, step = UpdateState.Step.Rest, note = if (found == null && !quiet) "This is the newest version." else null)
+    /** Whether GitHub answered. A [quiet] look says nothing about a failure. */
+    private suspend fun look(quiet: Boolean): Boolean {
+        if (!quiet) at(UpdateState.Step.Checking)
+        try {
+            val found = releases.latest()?.takeIf { it.newerThan(_state.value.installed) }
+            // What the person started while a quiet look was waiting keeps its place.
+            if (quiet && busy()) return true
+            release = found
+            _state.value = _state.value.copy(found = found?.version)
+            stop(if (found == null && !quiet) "This is the newest version." else null)
+            return true
         } catch (e: UpdateException) {
-            before.copy(step = UpdateState.Step.Rest, note = e.message)
+            if (!quiet) stop(e.message)
+            return false
+        } finally {
+            // A cancelled look can be asked for again.
+            if (!quiet && _state.value.step == UpdateState.Step.Checking) stop(null)
         }
     }
 
-    suspend fun install() {
-        val release = _state.value.found ?: return
+    override suspend fun install() {
+        val release = release ?: return
         if (busy()) return
+        forget()
         val file = File(context.cacheDir, "update.apk")
         try {
             at(UpdateState.Step.Downloading(0f))
@@ -91,7 +92,11 @@ class Updater(private val context: Context, private val releases: Releases, inst
             }
         } catch (e: UpdateException) {
             stop(e.message)
-        } catch (e: IOException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Among others a full disk, or a phone whose owner forbids installing apps.
+            forget()
             stop("Android did not take the update: ${e.message}")
         } finally {
             // Nothing is left behind, and a cancelled download can be asked for again.
@@ -104,38 +109,48 @@ class Updater(private val context: Context, private val releases: Releases, inst
     private fun at(step: UpdateState.Step) { _state.value = _state.value.copy(step = step, note = null) }
     private fun stop(note: String?) { _state.value = _state.value.copy(step = UpdateState.Step.Rest, note = note) }
 
-    /** Gives the verified file to Android's installer, which asks the person before it replaces the app. */
+    /**
+     * Ends an earlier try that may still wait for an answer. Its listener goes
+     * first, so that the end of that try is not taken for the end of the next.
+     */
+    private fun forget() {
+        listener?.let { runCatching { context.unregisterReceiver(it) } }
+        listener = null
+        val installer = context.packageManager.packageInstaller
+        runCatching { installer.mySessions.forEach { installer.abandonSession(it.sessionId) } }
+    }
+
+    /** Gives the verified file to Android's installer, which replaces the app and so ends it. */
     private fun hand(file: File) {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(file.length())
+            // The person already asked for this update. Android decides, and still asks where it has to.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val id = installer.createSession(params)
-        try {
-            installer.openSession(id).use { session ->
-                session.openWrite("app", 0, file.length()).use { out ->
-                    file.inputStream().use { it.copyTo(out) }
-                    session.fsync(out)
-                }
-                listen(id)
-                // Mutable, because Android writes the outcome into the intent. It is explicit, so only this app gets it.
-                val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-                val answer = Intent(ACTION).setPackage(context.packageName)
-                session.commit(PendingIntent.getBroadcast(context, id, answer, mutable or PendingIntent.FLAG_UPDATE_CURRENT).intentSender)
+        installer.openSession(id).use { session ->
+            session.openWrite("app", 0, file.length()).use { out ->
+                file.inputStream().use { it.copyTo(out) }
+                session.fsync(out)
             }
-        } catch (e: IOException) {
-            runCatching { installer.abandonSession(id) }
-            throw e
+            listen(id)
+            // Mutable, because Android writes the outcome into the intent. It is explicit, so only this app gets it.
+            val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+            val answer = Intent(ACTION).setPackage(context.packageName)
+            session.commit(PendingIntent.getBroadcast(context, id, answer, mutable or PendingIntent.FLAG_UPDATE_CURRENT).intentSender)
         }
     }
 
     private fun listen(id: Int) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, intent: Intent) {
-                if (intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, id) != id) return
+                if (listener !== this || intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, id) != id) return
                 when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
                     PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                        // The question can be missed or left open without any further word, so the person can try again.
+                        stop("Android asks whether to install it.")
                         val ask = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java) ?: return
                         context.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         return
@@ -148,8 +163,10 @@ class Updater(private val context: Context, private val releases: Releases, inst
                     else -> stop("Android did not install the update.")
                 }
                 context.unregisterReceiver(this)
+                listener = null
             }
         }
+        listener = receiver
         ContextCompat.registerReceiver(context, receiver, IntentFilter(ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 

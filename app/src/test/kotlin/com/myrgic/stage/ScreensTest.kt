@@ -12,7 +12,6 @@ import com.myrgic.stage.core.Activity
 import com.myrgic.stage.core.Attachment
 import com.myrgic.stage.core.Card
 import com.myrgic.stage.core.Line
-import com.myrgic.stage.core.Release
 import com.myrgic.stage.core.Room
 import com.myrgic.stage.core.RoomState
 import com.myrgic.stage.core.Run
@@ -133,20 +132,20 @@ class ScreensTest {
 
     @Test fun update() {
         var asked = false
-        show(home, StageActions(installUpdate = { asked = true }), UpdateState("0.3.0", Release("0.4.0", "https://github.com/")))
+        show(home, StageActions(installUpdate = { asked = true }), UpdateState("0.3.0", "0.4.0"))
         picture("update")
         compose.onNodeWithText("Update").performClick()
         assertEquals(true, asked)
     }
 
     @Test fun updateOnItsWay() {
-        show(home, update = UpdateState("0.3.0", Release("0.4.0", "https://github.com/"), UpdateState.Step.Downloading(0.42f)))
+        show(home, update = UpdateState("0.3.0", "0.4.0", UpdateState.Step.Downloading(0.42f)))
         compose.onNodeWithText("Downloading 0.4.0, 42 %").assertExists()
         compose.onNodeWithText("Update").assertDoesNotExist()
     }
 
     @Test fun refusedUpdateSaysWhy() {
-        show(UiState(), update = UpdateState("0.3.0", Release("0.4.0", "https://github.com/"), note = "The download is not signed with this app's key, so it was thrown away."))
+        show(UiState(), update = UpdateState("0.3.0", "0.4.0", note = "The download is not signed with this app's key, so it was thrown away."))
         picture("update-refused")
         compose.onNodeWithText("Try again").assertExists()
     }
