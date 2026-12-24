@@ -178,9 +178,9 @@ private fun UpdateLine(state: UpdateState, on: StageActions, modifier: Modifier 
     val found = state.found
     val words = when (val step = state.step) {
         UpdateState.Step.Checking -> "Looking for a newer version…"
-        is UpdateState.Step.Downloading -> "Downloading ${found?.version}, ${(step.part * 100).toInt()} %"
-        UpdateState.Step.Installing -> "Checked ${found?.version}. Android asks before it installs."
-        UpdateState.Step.Rest -> state.note ?: if (found != null) "Version ${found.version} is out. This is ${state.installed}." else "Version ${state.installed}"
+        is UpdateState.Step.Downloading -> "Downloading $found, ${(step.part * 100).toInt()} %"
+        UpdateState.Step.Installing -> "Installing $found. The app closes when it is done."
+        UpdateState.Step.Rest -> state.note ?: if (found != null) "Version $found is out. This is ${state.installed}." else "Version ${state.installed}"
     }
     Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(words, Modifier.weight(1f).padding(vertical = 8.dp), style = Type.small, color = if (found != null) Tokens.fg2 else Tokens.fg3)

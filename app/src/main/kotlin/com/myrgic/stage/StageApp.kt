@@ -6,7 +6,6 @@ import com.myrgic.stage.core.Bridge
 import com.myrgic.stage.core.Grant
 import com.myrgic.stage.core.GrantStore
 import com.myrgic.stage.core.McpClient
-import com.myrgic.stage.core.Releases
 import com.myrgic.stage.core.StageAccess
 import com.myrgic.stage.core.StageAccount
 import com.myrgic.stage.core.StageApi
@@ -21,8 +20,8 @@ class Connection(val access: StageAccess) {
 class StageApp : Application() {
     val vault by lazy { Vault(this) }
 
-    /** Null in a build that does not name a repository to update from. */
-    val updater by lazy { BuildConfig.UPDATE_REPO.ifEmpty { null }?.let { Updater(this, Releases(it)) } }
+    /** Null where a store updates the app. */
+    val updates by lazy { updates(this) }
 
     private var loaded = false
     private var held: Connection? = null

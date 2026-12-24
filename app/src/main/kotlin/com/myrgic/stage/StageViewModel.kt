@@ -58,10 +58,10 @@ data class UiState(
 class StageViewModel(app: Application) : AndroidViewModel(app) {
     private val stage = app as StageApp
     private val vault = stage.vault
-    private val updater = stage.updater
+    private val updates = stage.updates
 
-    /** Null when this build does not update itself. */
-    val update: StateFlow<UpdateState>? = updater?.state
+    /** Null where a store updates the app. */
+    val update: StateFlow<UpdateState>? = updates?.state
     private var api: StageApi? = null
     private var follower: RoomFollower? = null
     private var mirror: Job? = null
@@ -199,11 +199,11 @@ class StageViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun checkForUpdate() {
-        viewModelScope.launch { updater?.check() }
+        viewModelScope.launch { updates?.check() }
     }
 
     fun installUpdate() {
-        viewModelScope.launch { updater?.install() }
+        viewModelScope.launch { updates?.install() }
     }
 
     fun actions() = StageActions(
@@ -245,7 +245,7 @@ class StageViewModel(app: Application) : AndroidViewModel(app) {
             if (_state.value.open == null) refreshRooms()
             followWhileVisible()
             awaitApproval()
-            viewModelScope.launch { updater?.checkDaily() }
+            viewModelScope.launch { updates?.checkDaily() }
         } else {
             // A request that is still being made may finish; only the wait stops.
             if (pending != null) {
