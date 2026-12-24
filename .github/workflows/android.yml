@@ -85,11 +85,23 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: tools/check-release.sh app/build/outputs/apk/release/app-release.apk "$VERSION"
+      # The hash is taken here, before the upload. The release only goes public when GitHub,
+      # whose hash the app checks its download against, holds that same file.
       - name: Publish
         if: steps.version.outputs.new == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk "myrgic-$VERSION.apk"
-          gh release create "v$VERSION" "myrgic-$VERSION.apk" --repo "$GITHUB_REPOSITORY" \
+          apk="myrgic-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          sha256sum "$apk" | tee "$apk.sha256" >>"$GITHUB_STEP_SUMMARY"
+          gh release create "v$VERSION" "$apk" "$apk.sha256" --draft \
             --target "$GITHUB_SHA" --title "$VERSION" --generate-notes
+          held="$(gh release view "v$VERSION" --json assets --jq ".assets[] | select(.name == \"$apk\") | .digest")"
+          if [ "$held" != "sha256:$(cut -d' ' -f1 "$apk.sha256")" ]; then
+            echo "GitHub holds another file than the one built: $held" >&2
+            gh release delete "v$VERSION" --yes
+            exit 1
+          fi
+          gh release edit "v$VERSION" --draft=false --latest

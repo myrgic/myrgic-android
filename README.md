@@ -30,7 +30,7 @@ The app looks once a day, or when asked, at the latest release of the GitHub rep
 
 Then Android shows its own confirmation and checks the signature again.
 
-To release, raise `versionCode` and `versionName` in `app/build.gradle.kts` and merge to `main`. The workflow tests, builds, signs, compares the signer with `release-cert.sha256`, and publishes.
+To release, raise `versionCode` and `versionName` in `app/build.gradle.kts` and merge to `main`. The workflow tests, builds, signs, compares the signer with `release-cert.sha256`, and publishes the APK with its SHA-256 (`myrgic-<version>.apk.sha256`). The release goes public only if GitHub reports that same hash for the file it holds, which is the one the app checks.
 
 The key is made once on the node with `tools/release-key.sh mint`, which keeps it in Cog's vault and prints only the certificate's fingerprint for `release-cert.sha256`. `tools/release-key.sh project OWNER/REPO` copies it into the secrets of the repository's `release` environment, which should allow only `main`. If the key is lost, every phone has to uninstall and reinstall.
 
