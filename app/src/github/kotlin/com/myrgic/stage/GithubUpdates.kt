@@ -39,6 +39,7 @@ class GithubUpdates(private val context: Context, private val releases: Releases
     private val _state = MutableStateFlow(UpdateState(installed))
     override val state: StateFlow<UpdateState> = _state.asStateFlow()
     private var release: Release? = null
+    private var asked: Asked? = null
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
 
     /** A failure is tried again next time. */
@@ -59,9 +60,12 @@ class GithubUpdates(private val context: Context, private val releases: Releases
         if (!quiet) _state.value = before.copy(step = UpdateState.Step.Checking, note = null)
         _state.value = try {
             val found = releases.latest()?.takeIf { it.newerThan(before.installed) }
+            // An install that started while a quiet look was waiting keeps its place.
+            if (quiet && busy()) return
             release = found
             before.copy(found = found?.version, step = UpdateState.Step.Rest, note = if (found == null && !quiet) "This is the newest version." else null)
         } catch (e: UpdateException) {
+            if (quiet && busy()) return
             before.copy(step = UpdateState.Step.Rest, note = e.message)
         }
     }
@@ -100,6 +104,12 @@ class GithubUpdates(private val context: Context, private val releases: Releases
     /** Gives the verified file to Android's installer, which replaces the app and so ends it. */
     private fun hand(file: File) {
         val installer = context.packageManager.packageInstaller
+        // An earlier try may still wait for an answer. Its listener goes first, so that its end does not end this one.
+        asked?.let {
+            runCatching { context.unregisterReceiver(it.receiver) }
+            runCatching { installer.abandonSession(it.session) }
+        }
+        asked = null
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(file.length())
@@ -133,6 +143,8 @@ class GithubUpdates(private val context: Context, private val releases: Releases
                     PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                         val ask = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java) ?: return
                         context.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        // The question can be missed or left open without any further word, so the person can try again.
+                        stop("Android asks whether to install it.")
                         return
                     }
                     PackageInstaller.STATUS_SUCCESS -> stop(null)
@@ -143,10 +155,14 @@ class GithubUpdates(private val context: Context, private val releases: Releases
                     else -> stop("Android did not install the update.")
                 }
                 context.unregisterReceiver(this)
+                asked = null
             }
         }
+        asked = Asked(id, receiver)
         ContextCompat.registerReceiver(context, receiver, IntentFilter(ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
     }
+
+    private class Asked(val session: Int, val receiver: BroadcastReceiver)
 
     companion object {
         private const val ACTION = "com.myrgic.stage.UPDATE"
