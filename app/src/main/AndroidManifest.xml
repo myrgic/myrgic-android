@@ -24,5 +24,31 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+          Tasker and apps that speak its plugin protocol. Exported, because Android has no way to name them;
+          what each may do is a grant the person gives on the setup screens. See Bridge.
+        -->
+        <activity
+            android:name=".tasker.PostSetup"
+            android:exported="true"
+            android:label="@string/tasker_post">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".tasker.CheckSetup"
+            android:exported="true"
+            android:label="@string/tasker_check">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING" />
+            </intent-filter>
+        </activity>
+        <receiver android:name=".tasker.FireReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.FIRE_SETTING" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

@@ -7,8 +7,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 data class RoomState(
     val lines: List<Line> = emptyList(),
@@ -44,13 +42,13 @@ interface BindingStore {
  */
 class RoomFollower(
     private val api: StageApi,
-    private val roomId: String,
-    private val bindings: BindingStore = BindingStore.InMemory(),
+    roomId: String,
+    bindings: BindingStore = BindingStore.InMemory(),
 ) {
     private val _state = MutableStateFlow(RoomState())
     val state: StateFlow<RoomState> = _state.asStateFlow()
 
-    private val attaching = Mutex()
+    private val binding = RoomBinding(api, roomId, bindings)
 
     private var cursor: String? = null
     private var boardStale = false
@@ -123,21 +121,7 @@ class RoomFollower(
         }
     }
 
-    /** Runs [block] with a binding, attaching again once if the kernel no longer knows it. */
-    private suspend fun <T> withBinding(block: suspend (String) -> T): T {
-        val held = attach(stale = null)
-        return try {
-            block(held)
-        } catch (e: StageException.Refused) {
-            // The refusal comes before any write, so a repeat is safe for posts too.
-            if (!e.message.orEmpty().startsWith("unknown binding")) throw e
-            block(attach(stale = held))
-        }
-    }
-
-    private suspend fun attach(stale: String?): String = attaching.withLock {
-        bindings.get(roomId)?.takeIf { it != stale } ?: api.attach(roomId).also { bindings.put(roomId, it) }
-    }
+    private suspend fun <T> withBinding(block: suspend (String) -> T): T = binding.use(block)
 
     companion object {
         internal const val WAIT_S = 25
