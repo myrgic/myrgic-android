@@ -65,6 +65,7 @@ object Type {
     val small = TextStyle(fontFamily = mono, fontSize = 12.sp, lineHeight = 18.sp, color = Tokens.fg3)
 
     /** The structural label. Set its text in capitals. */
+    val code = TextStyle(fontFamily = mono, fontSize = 32.sp, lineHeight = 40.sp, letterSpacing = 0.2.em, color = Tokens.fg)
     val eyebrow = TextStyle(fontFamily = mono, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.18.em, color = Tokens.fg3)
 }
 

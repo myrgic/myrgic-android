@@ -77,11 +77,37 @@ class ScreensTest {
     @Test fun connect() {
         var sent = ""
         show(UiState(connectProblem = "Not a web address. A connector link starts with https://"), StageActions(connect = { sent = it }))
+        compose.onNodeWithText("Use a connector link instead").performClick()
         compose.onNodeWithText("Connect").assertIsNotEnabled()
         compose.onNodeWithContentDescription("https://…/mcp-connector/…/mcp").performTextInput("abc")
         picture("connect")
         compose.onNodeWithText("Connect").performClick()
         assertEquals("abc", sent)
+    }
+
+    @Test fun signIn() {
+        var asked = false
+        show(UiState(connectProblem = "The request was denied. Sign in again."), StageActions(signIn = { asked = true }))
+        picture("sign-in")
+        compose.onNodeWithText("Sign in").performClick()
+        assertEquals(true, asked)
+    }
+
+    @Test fun approval() {
+        var cancelled = false
+        show(UiState(approval = Approval("K7M2QX", "https://stage.example/oauth/consent")), StageActions(cancelSignIn = { cancelled = true }))
+        picture("approval")
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(true, cancelled)
+    }
+
+    @Test fun signingOutAsksFirst() {
+        var gone = false
+        show(home.copy(signedIn = true), StageActions(disconnect = { gone = true }))
+        compose.onNodeWithText("Sign out").performClick()
+        assertEquals(false, gone)
+        compose.onNodeWithText("Sign out of the Stage").performClick()
+        assertEquals(true, gone)
     }
 
     @Test fun rooms() {

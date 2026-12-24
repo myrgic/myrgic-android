@@ -26,8 +26,11 @@ import okhttp3.Response
 
 /** What can go wrong between the app and the kernel, in words that can be shown. */
 sealed class StageException(message: String, cause: Throwable? = null) : IOException(message, cause) {
-    /** The key was refused. Trying again does not help. */
-    class Unauthorized : StageException("The Stage refused this link. It may have been revoked.")
+    /** The credential was refused. Trying again does not help. */
+    open class Unauthorized(message: String) : StageException(message)
+
+    /** The sign-in is over: it expired, or it was ended on the Stage. */
+    class SignedOut : Unauthorized("The sign-in has ended. Sign in again.")
 
     /** No answer. Whether a write went through is not known. */
     class Unreachable(cause: Throwable? = null) : StageException("The Stage did not answer.", cause)
@@ -44,7 +47,7 @@ sealed class StageException(message: String, cause: Throwable? = null) : IOExcep
  * initialize once, call tools, and initialize again when the kernel has
  * forgotten the session (404).
  */
-class McpClient(private val link: StageLink, http: OkHttpClient = OkHttpClient()) {
+class McpClient(private val access: StageAccess, http: OkHttpClient = OkHttpClient()) {
     // A held room_events read lasts 25 s and stop_work can take 20 s.
     // No silent retries: post_message has no idempotency key.
     private val http = http.newBuilder()
@@ -91,7 +94,7 @@ class McpClient(private val link: StageLink, http: OkHttpClient = OkHttpClient()
     suspend fun close() {
         val s = opening.withLock { session.also { session = null } } ?: return
         if (s.id == null) return
-        runCatching { send(builder(s).delete().build()).second }
+        runCatching { http.exchange(builder(s, access.bearer()).delete().build()) }
     }
 
     private suspend fun openSession(stale: Session?): Session = opening.withLock {
@@ -102,7 +105,7 @@ class McpClient(private val link: StageLink, http: OkHttpClient = OkHttpClient()
             putJsonObject("capabilities") {}
             putJsonObject("clientInfo") {
                 put("name", "myrgic-android")
-                put("version", "0.1.0")
+                put("version", "0.2.0")
             }
         }
         val id = ids.incrementAndGet()
@@ -127,9 +130,10 @@ class McpClient(private val link: StageLink, http: OkHttpClient = OkHttpClient()
         if (params != null) put("params", params)
     }
 
-    private fun builder(s: Session?) = Request.Builder().url(link.endpoint)
+    private fun builder(s: Session?, token: String?) = Request.Builder().url(access.endpoint)
         .header("Accept", "application/json, text/event-stream")
         .apply {
+            if (token != null) header("Authorization", "Bearer $token")
             if (s != null) {
                 header("MCP-Protocol-Version", s.version)
                 s.id?.let { header("Mcp-Session-Id", it) }
@@ -139,23 +143,24 @@ class McpClient(private val link: StageLink, http: OkHttpClient = OkHttpClient()
     private suspend fun post(message: JsonObject, s: Session?): Pair<Response, String> {
         // As bytes: for a string, OkHttp adds a charset to the type, and the kernel answers that with 415.
         val payload = message.toString().encodeToByteArray().toRequestBody(JSON)
-        val (head, body) = send(builder(s).post(payload).build())
+        val token = access.bearer()
+        var (head, body) = http.exchange(builder(s, token).post(payload).build())
+        if (head.code == 401 && token != null) {
+            // The kernel checks the token before it reads the request, so one repeat is safe.
+            access.replace(token)?.let {
+                val again = http.exchange(builder(s, it).post(payload).build())
+                head = again.first
+                body = again.second
+            }
+        }
         when {
             head.isSuccessful -> return head to body
             head.code == 404 && s?.id != null -> throw SessionGone()
-            head.code == 401 || head.code == 403 -> throw StageException.Unauthorized()
+            head.code == 401 && token != null -> throw StageException.SignedOut()
+            head.code == 403 && token != null -> throw StageException.Unauthorized("The Stage knows this sign-in but does not let the app in.")
+            head.code == 401 || head.code == 403 -> throw StageException.Unauthorized("The Stage refused this link. It may have been revoked.")
             head.code == 429 || head.code >= 500 -> throw StageException.Unreachable()
             else -> throw StageException.Protocol("The Stage answered with HTTP ${head.code}.")
-        }
-    }
-
-    private suspend fun send(request: Request): Pair<Response, String> = withContext(Dispatchers.IO) {
-        try {
-            http.newCall(request).await().use { it to it.body.string() }
-        } catch (e: StageException) {
-            throw e
-        } catch (e: IOException) {
-            throw StageException.Unreachable(e)
         }
     }
 
@@ -186,6 +191,15 @@ class McpClient(private val link: StageLink, http: OkHttpClient = OkHttpClient()
                         .joinToString("\n") { it.removePrefix("data:").removePrefix(" ") }
                 }
                 .filter { it.isNotEmpty() }
+    }
+}
+
+/** Sends [request] and reads the whole answer. No answer is [StageException.Unreachable]. */
+internal suspend fun OkHttpClient.exchange(request: Request): Pair<Response, String> = withContext(Dispatchers.IO) {
+    try {
+        newCall(request).await().use { it to it.body.string() }
+    } catch (e: IOException) {
+        throw StageException.Unreachable(e)
     }
 }
 

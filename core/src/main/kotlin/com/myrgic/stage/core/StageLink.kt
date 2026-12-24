@@ -7,12 +7,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * A Stage connector link: `https://<host>/mcp-connector/<key>/mcp`.
  * The key in the path is a credential, so [toString] never shows it.
  */
-class StageLink private constructor(internal val endpoint: HttpUrl) {
-    val host: String get() = endpoint.host
-
-    /** The owner's approvals page on the same Stage. Approvals are only ever answered there. */
-    val approvalsUrl: String get() = endpoint.newBuilder().encodedPath("/approvals").build().toString()
-
+class StageLink private constructor(override val endpoint: HttpUrl) : StageAccess() {
     /** The link in full, for encrypted storage only. */
     fun reveal(): String = endpoint.toString()
 

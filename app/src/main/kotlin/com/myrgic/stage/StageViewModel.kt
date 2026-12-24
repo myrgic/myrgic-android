@@ -4,14 +4,19 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.myrgic.stage.core.McpClient
+import com.myrgic.stage.core.PendingSignIn
 import com.myrgic.stage.core.Room
 import com.myrgic.stage.core.RoomFollower
 import com.myrgic.stage.core.RoomState
 import com.myrgic.stage.core.Run
 import com.myrgic.stage.core.RunText
+import com.myrgic.stage.core.StageAccess
+import com.myrgic.stage.core.StageAccount
 import com.myrgic.stage.core.StageApi
 import com.myrgic.stage.core.StageException
 import com.myrgic.stage.core.StageLink
+import com.myrgic.stage.core.StageSignIn
+import com.myrgic.stage.core.StageTokens
 import com.myrgic.stage.ui.StageActions
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,8 +42,13 @@ data class OpenRoom(
     val notice: String? = null,
 )
 
+/** A sign-in that waits for an answer on a paired screen. */
+data class Approval(val code: String, val page: String)
+
 data class UiState(
     val host: String? = null,
+    val signedIn: Boolean = false,
+    val approval: Approval? = null,
     val approvalsUrl: String? = null,
     val connecting: Boolean = false,
     val connectProblem: String? = null,
@@ -53,20 +63,80 @@ class StageViewModel(app: Application) : AndroidViewModel(app) {
     private var mirror: Job? = null
     private var live: Job? = null
     private var visible = false
+    private val signIns = StageSignIn()
+    private var pending: PendingSignIn? = null
+    private var waiting: Job? = null
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
-        vault.load()?.let {
+        vault.load()?.let { stored ->
+            StageTokens.parse(stored)?.let(::account) ?: (StageLink.parse(stored) as? StageLink.Parsed.Ok)?.link
+        }?.let {
             use(it)
             refreshRooms()
         }
     }
 
-    private fun use(link: StageLink) {
-        api = StageApi(McpClient(link))
-        _state.update { UiState(host = link.host, approvalsUrl = link.approvalsUrl) }
+    private fun account(tokens: StageTokens) = StageAccount(tokens) { vault.save(it.reveal()) }
+
+    private fun use(access: StageAccess) {
+        api = StageApi(McpClient(access))
+        _state.value = UiState(host = access.host, signedIn = access is StageAccount, approvalsUrl = access.approvalsUrl)
+    }
+
+    /** Asks for a sign-in. The owner answers it on a paired screen; [awaitApproval] picks the answer up. */
+    fun signIn() {
+        if (_state.value.connecting) return
+        _state.update { it.copy(connecting = true, connectProblem = null) }
+        waiting = viewModelScope.launch {
+            try {
+                val p = signIns.start()
+                pending = p
+                _state.update { it.copy(connecting = false, approval = Approval(p.code, p.consentUrl)) }
+                waiting = null
+                awaitApproval()
+            } catch (e: StageException) {
+                _state.update { it.copy(connecting = false, connectProblem = e.message) }
+            }
+        }
+    }
+
+    fun cancelSignIn() = endSignIn(null)
+
+    private fun endSignIn(problem: String?) {
+        waiting?.cancel()
+        waiting = null
+        pending = null
+        _state.update { it.copy(connecting = false, approval = null, connectProblem = problem) }
+    }
+
+    /**
+     * Waits only while the app is on screen. Android suspends an app that is
+     * not, and the kernel hands the answer over once.
+     */
+    private fun awaitApproval() {
+        val p = pending ?: return
+        if (!visible || waiting?.isActive == true) return
+        waiting = viewModelScope.launch {
+            try {
+                signIns.finish(p) { tokens ->
+                    pending = null
+                    vault.start(tokens.reveal())
+                    use(account(tokens))
+                    refreshRooms()
+                }
+            } catch (e: StageException) {
+                endSignIn(e.message)
+            }
+        }
+    }
+
+    /** The Stage ended the sign-in: back to the first screen, which says so. */
+    private fun signedOut(e: StageException) {
+        disconnect()
+        _state.update { it.copy(connectProblem = e.message) }
     }
 
     /** Checks the link against the Stage before it is stored. */
@@ -81,7 +151,7 @@ class StageViewModel(app: Application) : AndroidViewModel(app) {
             val trial = StageApi(McpClient(link))
             try {
                 trial.listRooms()
-                vault.save(link)
+                vault.start(link.reveal())
                 use(link)
                 refreshRooms()
             } catch (e: StageException) {
@@ -116,6 +186,8 @@ class StageViewModel(app: Application) : AndroidViewModel(app) {
                     offset += page.rooms.size
                 } while (page.more && page.rooms.isNotEmpty())
                 _state.update { it.copy(rooms = RoomsState(rooms.values.toList())) }
+            } catch (e: StageException.SignedOut) {
+                if (this@StageViewModel.api === api) signedOut(e)
             } catch (e: StageException) {
                 _state.update { it.copy(rooms = it.rooms.copy(loading = false, problem = e.message)) }
             }
@@ -123,7 +195,7 @@ class StageViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun actions() = StageActions(
-        connect = ::connect, disconnect = ::disconnect, refreshRooms = ::refreshRooms,
+        signIn = ::signIn, cancelSignIn = ::cancelSignIn, connect = ::connect, disconnect = ::disconnect, refreshRooms = ::refreshRooms,
         openRoom = ::openRoom, closeRoom = ::closeRoom,
         setDraft = ::setDraft, setWakeAgent = ::setWakeAgent, send = ::send, dismissNotice = ::dismissNotice,
         expand = { expand(it) },
@@ -136,7 +208,10 @@ class StageViewModel(app: Application) : AndroidViewModel(app) {
         val f = RoomFollower(api, room.id, vault.bindings)
         follower = f
         _state.update { it.copy(open = OpenRoom(room)) }
-        mirror = viewModelScope.launch { f.state.collect { s -> updateRoom(f) { it.copy(content = s) } } }
+        mirror = viewModelScope.launch { f.state.collect { s ->
+            val problem = s.problem
+            if (problem is StageException.SignedOut) signedOut(problem) else updateRoom(f) { it.copy(content = s) }
+        } }
         followWhileVisible()
     }
 
@@ -156,7 +231,13 @@ class StageViewModel(app: Application) : AndroidViewModel(app) {
         if (now) {
             if (_state.value.open == null) refreshRooms()
             followWhileVisible()
+            awaitApproval()
         } else {
+            // A request that is still being made may finish; only the wait stops.
+            if (pending != null) {
+                waiting?.cancel()
+                waiting = null
+            }
             live?.cancel()
             live = null
         }
@@ -227,6 +308,8 @@ class StageViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 block(f)
+            } catch (e: StageException.SignedOut) {
+                if (follower === f) signedOut(e)
             } catch (e: StageException) {
                 if (follower === f) onProblem(e)
             }

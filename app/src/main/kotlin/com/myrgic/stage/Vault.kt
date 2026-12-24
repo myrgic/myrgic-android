@@ -6,7 +6,6 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
 import com.myrgic.stage.core.BindingStore
-import com.myrgic.stage.core.StageLink
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -15,36 +14,41 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Keeps the connector link encrypted with a key that stays in the Android
- * Keystore. Bindings are not credentials (each is good only with the link),
+ * Keeps the way into the Stage, a connector link or the tokens of a sign-in,
+ * encrypted with a key that stays in the Android Keystore. Bindings are not
+ * credentials (each is good only with the credential that made it),
  * so they are kept as they are.
  */
-class LinkVault(context: Context) {
+class Vault(context: Context) {
     private val prefs = context.getSharedPreferences("stage", Context.MODE_PRIVATE)
 
-    fun load(): StageLink? {
+    fun load(): String? {
         val stored = prefs.getString(LINK, null) ?: return null
         return try {
             val (iv, sealed) = stored.split(":").map { Base64.decode(it, Base64.NO_WRAP) }
             val cipher = Cipher.getInstance(TRANSFORM)
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
-            (StageLink.parse(cipher.doFinal(sealed).decodeToString()) as? StageLink.Parsed.Ok)?.link
+            cipher.doFinal(sealed).decodeToString()
         } catch (_: GeneralSecurityException) {
-            // The keystore key is gone (a restored or reset device): the link has to be pasted again.
+            // The keystore key is gone (a restored or reset device): the owner has to sign in again.
             clear()
             null
         }
     }
 
-    fun save(link: StageLink) {
+    /** Stores the first credential after a sign-in or a connect, and drops what belonged to the one before. */
+    fun start(credential: String) {
+        clear()
+        save(credential)
+    }
+
+    /** Replaces the credential. It is on disk when this returns, because a refresh token that was used cannot be used again. */
+    fun save(credential: String) {
         val cipher = Cipher.getInstance(TRANSFORM)
         cipher.init(Cipher.ENCRYPT_MODE, key())
-        val sealed = cipher.doFinal(link.reveal().encodeToByteArray())
+        val sealed = cipher.doFinal(credential.encodeToByteArray())
         val stored = listOf(cipher.iv, sealed).joinToString(":") { Base64.encodeToString(it, Base64.NO_WRAP) }
-        prefs.edit {
-            clear()
-            putString(LINK, stored)
-        }
+        prefs.edit(commit = true) { putString(LINK, stored) }
     }
 
     fun clear() = prefs.edit { clear() }

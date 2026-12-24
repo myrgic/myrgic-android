@@ -22,4 +22,5 @@ dependencies {
 tasks.test {
     // The live test talks to a kernel started by hand; see README.
     systemProperty("stage.link", providers.gradleProperty("stageLink").getOrElse(""))
+    systemProperty("stage.address", providers.gradleProperty("stageAddress").getOrElse(""))
 }
