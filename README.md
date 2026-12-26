@@ -1,6 +1,21 @@
-# myrgic-android
+# Myrgic for Android
 
-The Stage on an Android phone: the rooms of a CogOS kernel, what is said in them, their boards and their agent runs. Kotlin and Jetpack Compose, Android 8.0 and later.
+**The rooms of your [CogOS](https://github.com/myrgic/cogos) Stage, on your phone.**
+
+The Stage is where you and your agents talk and work together in shared rooms. With this
+app you follow a room live, post to it, read its board and see what the agents are doing.
+It is a client: it needs a CogOS kernel with a Stage that you can reach.
+
+## Install
+
+You need Android 8.0 or later.
+
+1. On the phone, download the `.apk` from the [latest release](https://github.com/myrgic/myrgic-android/releases/latest) and open it.
+2. Android asks whether your browser may install apps. Allow it.
+3. Open the app, then sign in or paste a connector link, as described next.
+
+From then on the app updates itself, after checking the size, the hash and the signing
+key of what it downloaded.
 
 ## Connect
 
@@ -50,7 +65,7 @@ The key is made once on the node with `tools/release-key.sh mint`, which keeps i
 ## Layout
 
 - `core`: the connector client in plain Kotlin, written to cogos `docs/stage-connector-contract.md`.
-- `app`: the screens. Colors and type come from `myrgic/design`.
+- `app`: the screens, in Kotlin and Jetpack Compose. Colors and type are Myrgic's own.
 
 ## Build and test
 
