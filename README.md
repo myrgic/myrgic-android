@@ -65,7 +65,7 @@ The key is made once on the node with `tools/release-key.sh mint`, which keeps i
 ## Layout
 
 - `core`: the connector client in plain Kotlin, written to cogos `docs/stage-connector-contract.md`.
-- `app`: the screens, in Kotlin and Jetpack Compose. Colors and type come from `myrgic/design`.
+- `app`: the screens, in Kotlin and Jetpack Compose. Colors and type are Myrgic's own.
 
 ## Build and test
 
