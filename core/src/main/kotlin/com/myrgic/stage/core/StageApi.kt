@@ -18,8 +18,12 @@ class StageApi(private val mcp: McpClient) {
         return RoomPage(r.objects("rooms").mapNotNull { it.toRoom() }, r.long("total")?.toInt() ?: 0, r.bool("more"))
     }
 
-    suspend fun attach(roomId: String): String =
-        call("attach_room") { put("room", roomId) }.string("binding_id")
+    /** [session] is recorded on what the binding writes, so that lines sent another way can be told apart. */
+    suspend fun attach(roomId: String, session: String? = null): String =
+        call("attach_room") {
+            put("room", roomId)
+            if (session != null) put("session", session)
+        }.string("binding_id")
             ?: throw StageException.Protocol("attach_room answered without a binding.")
 
     internal suspend fun newest(binding: String): Sync {
@@ -39,11 +43,11 @@ class StageApi(private val mcp: McpClient) {
     private fun activityOf(r: JsonObject) =
         Activity(r.bool("front_busy"), r.obj("work")?.bool("busy") ?: false)
 
-    internal suspend fun events(binding: String, cursor: String, waitS: Int): Events {
+    internal suspend fun events(binding: String, cursor: String, waitS: Int, limit: Int = 200): Events {
         val r = call("room_events") {
             put("binding_id", binding)
             put("cursor", cursor)
-            put("limit", 200)
+            put("limit", limit)
             put("wait_s", waitS)
         }
         val events = r.objects("events")
@@ -80,12 +84,12 @@ class StageApi(private val mcp: McpClient) {
         }.string("text") ?: throw StageException.Protocol("fetch_message answered without text.")
 
     /** Never repeated by this client: the kernel has no idempotency key for a post. */
-    suspend fun post(binding: String, text: String, wakeAgent: Boolean): Posted {
+    suspend fun post(binding: String, text: String, wakeAgent: Boolean, typed: Boolean = true): Posted {
         val r = call("post_message") {
             put("binding_id", binding)
             put("text", text)
             // The person typed it here. The kernel honours this for key links, which all share one seat.
-            put("relay", true)
+            put("relay", typed)
             put("turn", if (wakeAgent) "reply" else "none")
         }
         return Posted(r.string("message_id"), r.string("run_id"))

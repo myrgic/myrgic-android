@@ -8,6 +8,9 @@ data class RoomPage(val rooms: List<Room>, val total: Int, val more: Boolean)
 
 data class Attachment(val name: String, val size: Long?)
 
+/** The name `from` gives the room's owner. The contract calls it one fixed name; only the kernel sets it. */
+const val OWNER = "chaz"
+
 data class Line(
     val id: String,
     val rev: Long,

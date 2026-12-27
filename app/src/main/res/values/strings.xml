@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Myrgic</string>
+    <string name="tasker_post">Post to a Stage room</string>
+    <string name="tasker_check">Check a Stage room</string>
 </resources>
