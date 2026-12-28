@@ -66,12 +66,26 @@ The key is made once on the node with `tools/release-key.sh mint`, which keeps i
 
 - `core`: the connector client in plain Kotlin, written to cogos `docs/stage-connector-contract.md`.
 - `app`: the screens, in Kotlin and Jetpack Compose. Colors and type are Myrgic's own.
+- `wear`: a first watch app, for Wear OS 3 or later. See below.
+
+## The watch
+
+A pet from Myrgic Isles, on the watch alone. Tap Nibbet to pat it, send it to an isle, and call it back to see what it found. The ring is its joy, the hearts are how close you are. It needs no phone, no network and no permission, and it never notifies or buzzes.
+
+`core`'s `pet` package has the rules, the same as `pet.js` in the game. `PetLogTest` holds them to answers the game's own code gave, in `pet-golden.json`. The watch keeps the same list of acts as the game does, so the two can be joined later. Until then this Nibbet is the watch's own, and what it brings home is written down but not paid out.
+
+There is no tile or complication yet. Neither the checks on GitHub nor a release build the watch app, and the phone app's updater knows only the phone. To put it on a watch, turn on wireless debugging there, then:
+
+    ./gradlew :wear:assembleDebug
+    adb pair <address and port the watch shows>
+    adb connect <address and port of the watch>
+    adb install -r wear/build/outputs/apk/debug/wear-debug.apk
 
 ## Build and test
 
 Needs JDK 17 or later and the Android SDK.
 
     ./gradlew :app:assembleGithubDebug
-    ./gradlew :core:test :app:testGithubDebugUnitTest :app:testStoreDebugUnitTest
+    ./gradlew :core:test :app:testGithubDebugUnitTest :app:testStoreDebugUnitTest :wear:testDebugUnitTest
 
-The screen tests leave a picture of each screen in `app/build/screens`. `:core:test -PstageLink=<link>` also runs a live test. It posts to the first room it finds, so give it a throwaway kernel. `-PstageAddress=<http address>` does the same through a sign-in, which someone has to approve on that kernel's paired screen.
+The screen tests leave a picture of each screen in `app/build/screens` and `wear/build/screens`. `:core:test -PstageLink=<link>` also runs a live test. It posts to the first room it finds, so give it a throwaway kernel. `-PstageAddress=<http address>` does the same through a sign-in, which someone has to approve on that kernel's paired screen.

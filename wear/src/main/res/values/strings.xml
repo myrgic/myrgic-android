@@ -1,0 +1,47 @@
+<resources>
+    <string name="app_name">Myrgic</string>
+
+    <!-- What the pet is up to -->
+    <string name="content">Nibbet is content.</string>
+    <string name="about">Nibbet is looking around.</string>
+    <string name="sleepy">Nibbet is half asleep.</string>
+    <string-array name="patted">
+        <item>Nibbet leans into your hand.</item>
+        <item>Nibbet closes whatever it has for eyes.</item>
+        <item>Nibbet would like that again. Soon.</item>
+    </string-array>
+
+    <!-- Out and home. %1$s: an isle -->
+    <string name="send">Send out</string>
+    <string name="call">Call back</string>
+    <string name="out">Out on %1$s.</string>
+    <plurals name="out_finds">
+        <item quantity="one">Out on %1$s, %2$d find so far.</item>
+        <item quantity="other">Out on %1$s, %2$d finds so far.</item>
+    </plurals>
+    <string name="out_full">Out on %1$s. It can\'t carry any more.</string>
+    <string name="home">Home from %1$s with %2$s.</string>
+    <string name="home_nothing">muddy feet and nothing else</string>
+    <plurals name="shells">
+        <item quantity="one">%d shell</item>
+        <item quantity="other">%d shells</item>
+    </plurals>
+    <string name="learnt">something learnt</string>
+    <string name="gift">a gift in a leaf</string>
+    <string name="two">%1$s and %2$s</string>
+    <string name="three">%1$s, %2$s and %3$s</string>
+
+    <!-- The isles, as the game calls them -->
+    <string name="hearth">Hearth Isle</string>
+    <string name="palm">Palm Cay</string>
+    <string name="pine">Pinewood</string>
+    <string name="ember">Ember Rock</string>
+    <string name="lantern">Lantern Reef</string>
+    <string name="loose">Loose End</string>
+
+    <!-- For whoever listens instead of looks -->
+    <string name="pet_home">Nibbet, joy %1$d out of 100, %2$d of 5 hearts</string>
+    <string name="pet_out">Nibbet is out</string>
+    <string name="pat">Pat</string>
+    <string name="send_to">Send to %1$s</string>
+</resources>
