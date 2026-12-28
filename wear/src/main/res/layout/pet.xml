@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <com.myrgic.stage.wear.PetView
+        android:id="@+id/pet"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingBottom="14dp">
+
+        <TextView
+            android:id="@+id/line"
+            android:layout_width="152dp"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
+            android:gravity="center"
+            android:maxLines="3"
+            android:minLines="2"
+            android:textColor="@color/fg2"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/button"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/button"
+            android:minWidth="96dp"
+            android:paddingHorizontal="14dp"
+            android:singleLine="true"
+            android:stateListAnimator="@null"
+            android:textAllCaps="false"
+            android:textColor="@color/fg"
+            android:textSize="12sp" />
+    </LinearLayout>
+</FrameLayout>

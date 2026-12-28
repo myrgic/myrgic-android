@@ -1,0 +1,10 @@
+<!-- The phone app's colors, from ui/Theme.kt. -->
+<resources>
+    <color name="substrate">#050505</color>
+    <color name="elevated">#131315</color>
+    <color name="border">#26262A</color>
+    <color name="border_light">#3A3A3F</color>
+    <color name="fg">#FAFAFA</color>
+    <color name="fg2">#D5D5D6</color>
+    <color name="accent">#B794FF</color>
+</resources>

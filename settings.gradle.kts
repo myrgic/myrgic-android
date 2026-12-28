@@ -12,4 +12,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "myrgic-android"
-include(":core", ":app")
+include(":core", ":app", ":wear")
