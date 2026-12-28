@@ -1,5 +1,6 @@
 package com.myrgic.stage.wear
 
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -60,9 +61,21 @@ class PetActivityTest {
         assertEquals("Send to Palm Cay", button.contentDescription)
         moments(2_000)
         picture("5-home-again")
+        visit.pause().resume()
+        assertTrue("what it found is still there after the screen went off", line.startsWith("Home from Hearth Isle with "))
+        moments(59_000)
+        assertTrue(line, line.startsWith("Home from Hearth Isle with "))
+        moments(2_000)
+        assertTrue(line, line.startsWith("Nibbet is "))
 
         openedAgain(minutesLater = 7 * 24 * 60)
         assertEquals("Nibbet is half asleep.", line)
+    }
+
+    @Test
+    fun `it asks for no permission`() {
+        val asked = activity.packageManager.getPackageInfo(activity.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions
+        assertEquals(emptyList<String>(), asked.orEmpty().toList())
     }
 
     private fun moments(millis: Long) = shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(millis))

@@ -71,4 +71,28 @@ class PetKeeperTest {
         keeper.pat()
         assertEquals(83, keeper.look().pet.joy)
     }
+
+    @Test
+    fun `a clock put back takes no closeness away`() {
+        val keeper = keeper()
+        repeat(140) { keeper.pat(); now += 20 }
+        val close = keeper.look().pet.close
+        assertEquals(140, close)
+        now -= 60_000
+        assertEquals(close, keeper().look().pet.close)
+        keeper().pat()
+        now += 60_000
+        assertTrue(keeper().look().pet.close >= close)
+    }
+
+    @Test
+    fun `a watch that has forgotten the time stands still until it knows it`() {
+        keeper().apply { pat(); send() }
+        val out = keeper().look()
+        val then = now
+        now = 3
+        assertEquals(out, keeper().look())
+        now = then + 200
+        assertEquals(10, keeper().look().finds?.n)
+    }
 }

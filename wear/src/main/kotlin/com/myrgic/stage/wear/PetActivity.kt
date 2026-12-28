@@ -10,6 +10,7 @@ import com.myrgic.stage.core.pet.Finds
 import com.myrgic.stage.core.pet.Isle
 import com.myrgic.stage.core.pet.PetKeeper
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
 
@@ -21,12 +22,13 @@ class PetActivity : Activity() {
     private lateinit var button: Button
     private var pats = 0
 
+    /** What it came home with, until that has been on the screen for a whole minute. */
+    private var news: String? = null
+
     // Trips go on while you look, and joy fades.
-    private val everyMinute = object : Runnable {
-        override fun run() {
-            show()
-            pet.postDelayed(this, 60_000)
-        }
+    private val aMinuteOn = Runnable {
+        news = null
+        show()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,12 +42,8 @@ class PetActivity : Activity() {
         keeper = PetKeeper(
             device = deviceName(),
             saved = try { file.readFully().decodeToString() } catch (_: IOException) { null },
-            minute = { (System.currentTimeMillis() / 60_000).toInt() },
-            save = { text ->
-                val out = file.startWrite()
-                out.write(text.toByteArray())
-                file.finishWrite(out)
-            },
+            clock = { (System.currentTimeMillis() / 60_000).toInt() },
+            save = { file.keep(it) },
         )
         pet.setOnClickListener { pat() }
         button.setOnClickListener { if (keeper.look().trip == null) send() else call() }
@@ -54,17 +52,18 @@ class PetActivity : Activity() {
     override fun onResume() {
         super.onResume()
         pet.awake = true
-        everyMinute.run()
+        show(news)
     }
 
     override fun onPause() {
         pet.awake = false
-        pet.removeCallbacks(everyMinute)
+        pet.removeCallbacks(aMinuteOn)
         super.onPause()
     }
 
     private fun pat() {
         if (!keeper.pat()) return
+        news = null
         val words = resources.getStringArray(R.array.patted)
         show(words[pats++ % words.size])
         pet.hop()
@@ -72,13 +71,15 @@ class PetActivity : Activity() {
 
     private fun send() {
         keeper.send()
+        news = null
         show()
         pet.walkOff()
     }
 
     private fun call() {
         val home = keeper.call() ?: return
-        show(getString(R.string.home, name(home.trip.to), told(home.finds)))
+        news = getString(R.string.home, name(home.trip.to), told(home.finds))
+        show(news)
         pet.walkIn()
     }
 
@@ -101,6 +102,8 @@ class PetActivity : Activity() {
         }
         button.text = getString(if (trip == null) R.string.send else R.string.call)
         button.contentDescription = if (trip == null) getString(R.string.send_to, name(keeper.nextIsle)) else button.text
+        pet.removeCallbacks(aMinuteOn)
+        pet.postDelayed(aMinuteOn, 60_000)
     }
 
     private fun told(finds: Finds): String {
@@ -127,6 +130,18 @@ class PetActivity : Activity() {
             Isle.LOOSE -> R.string.loose
         },
     )
+
+    /** On a full watch the last save stays, and the pet goes on from memory until the app is closed. */
+    private fun AtomicFile.keep(text: String) {
+        var out: FileOutputStream? = null
+        try {
+            out = startWrite()
+            out.write(text.toByteArray())
+            finishWrite(out)
+        } catch (_: IOException) {
+            failWrite(out)
+        }
+    }
 
     /** This watch's name in the list of acts, made once, so that no two devices ever claim the same act. */
     private fun deviceName(): String {

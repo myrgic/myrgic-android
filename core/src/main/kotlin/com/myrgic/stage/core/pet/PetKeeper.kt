@@ -6,15 +6,18 @@ package com.myrgic.stage.core.pet
  *
  * @param device this device's own name in the list of acts
  * @param saved what [save] was last given, or null
- * @param minute the time, in minutes since 1970
+ * @param clock the time, in minutes since 1970
  */
 class PetKeeper(
     private val device: String,
     saved: String?,
-    private val minute: () -> Int,
+    private val clock: () -> Int,
     private val save: (String) -> Unit,
 ) {
     private var log = saved?.let(PetLog::fromJson) ?: PetLog()
+
+    /** A watch that ran flat can wake up in 1970. Until its clock is set, no time has passed. */
+    private fun minute(): Int = clock().takeIf { it >= MADE } ?: maxOf(MADE, log.acts.maxOfOrNull { it.t } ?: 0)
 
     /** How the pet is right now. [finds] is what it has so far if it is out, [trip] where. */
     data class Look(val pet: Pet, val trip: Trip?, val finds: Finds?)
@@ -59,5 +62,8 @@ class PetKeeper(
     private companion object {
         /** The pet's name in the list of acts, until the game hands over one of its own. */
         const val ID = "watch-pet"
+
+        /** The start of 2026. This was made later, so an earlier clock is wrong. */
+        const val MADE = 29_453_760
     }
 }

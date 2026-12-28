@@ -55,6 +55,8 @@ class PetView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     private var doing = Doing.RESTING
     private var since = 0L
 
+    private val again = Runnable { invalidate() }
+
     /** Whether anyone can see it. It holds still otherwise. */
     var awake = false
         set(value) {
@@ -121,9 +123,10 @@ class PetView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             }
         }
 
+        removeCallbacks(again)
         if (awake && ValueAnimator.areAnimatorsEnabled()) {
             if (doing != Doing.RESTING) postInvalidateOnAnimation()
-            else if (!away) postInvalidateDelayed(STEP)
+            else if (!away) postDelayed(again, STEP)
         }
     }
 

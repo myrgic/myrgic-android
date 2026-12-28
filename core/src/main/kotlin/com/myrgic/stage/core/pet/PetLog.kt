@@ -109,8 +109,15 @@ class PetLog(val acts: List<Act> = emptyList()) {
         return PetLog(acts + act)
     }
 
-    /** The clock was ahead and has been put right: what is still to come was done now. */
-    fun right(t: Int): PetLog = if (acts.none { it.t > t }) this else PetLog(acts.map { it.copy(t = minOf(it.t, t)) })
+    /**
+     * The clock was ahead and has been put right: the last act was now, and the others as long
+     * before it as they were. (The game moves only those still to come, but it settles old acts first.
+     * Here that would put them all in one minute, and most of the closeness would be gone.)
+     */
+    fun right(t: Int): PetLog {
+        val ahead = (acts.maxOfOrNull { it.t } ?: 0) - t
+        return if (ahead <= 0) this else PetLog(acts.map { it.copy(t = maxOf(1, it.t - ahead)) })
+    }
 
     fun toJson(): String = buildJsonObject {
         putJsonArray("acts") {
@@ -144,13 +151,15 @@ class PetLog(val acts: List<Act> = emptyList()) {
             return PetLog(saved?.objects("acts").orEmpty().mapNotNull { it.toAct() })
         }
 
+        private const val MOST_ACTS = 1_000_000_000
+
         private fun JsonObject.toAct(): Act? {
             val word = string("a")
             val isle = string("w")
             return Act(
                 t = whole("t") ?: return null,
                 d = string("d") ?: return null,
-                n = whole("n") ?: return null,
+                n = whole("n")?.takeIf { it < MOST_ACTS } ?: return null,
                 id = string("id") ?: return null,
                 deed = Deed.entries.find { it.word == word } ?: return null,
                 to = Isle.entries.find { it.word == isle },

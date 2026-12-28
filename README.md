@@ -74,7 +74,7 @@ A pet from Myrgic Isles, on the watch alone. Tap Nibbet to pat it, send it to an
 
 `core`'s `pet` package has the rules, the same as `pet.js` in the game. `PetLogTest` holds them to answers the game's own code gave, in `pet-golden.json`. The watch keeps the same list of acts as the game does, so the two can be joined later. Until then this Nibbet is the watch's own, and what it brings home is written down but not paid out.
 
-There is no tile or complication yet. A release doesn't build the watch app either, and the phone app's updater knows only the phone. To put it on a watch, turn on wireless debugging there, then:
+There is no tile or complication yet. Neither the checks on GitHub nor a release build the watch app, and the phone app's updater knows only the phone. To put it on a watch, turn on wireless debugging there, then:
 
     ./gradlew :wear:assembleDebug
     adb pair <address and port the watch shows>
